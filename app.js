@@ -48,6 +48,10 @@ document.addEventListener('DOMContentLoaded', () => {
         mainLayout.classList.add('hidden');
         loginView.classList.remove('hidden');
         document.getElementById('password').value = '';
+        
+        // Resetear estilos visuales al salir
+        document.body.style.backgroundImage = 'none';
+        document.documentElement.style.setProperty('--primary-color', '#1a73e8'); // Azul por defecto
     });
 
     function showMainLayout(user) {
@@ -55,6 +59,23 @@ document.addEventListener('DOMContentLoaded', () => {
         mainLayout.classList.remove('hidden');
         currentUserRoleBadge.textContent = user.role === 'admin' ? 'Administrador' : 'Cajero';
         
+        // --- NUBE / MULTI-TENANT ---
+        // Aplicar configuraciones de la tienda (Color, Logo y Nombre)
+        if (user.store_color) {
+            document.documentElement.style.setProperty('--primary-color', user.store_color);
+            
+            // Reemplazar el degradado fijo por un degradado sutil usando el color de la tienda
+            document.body.style.backgroundImage = `radial-gradient(at 0% 0%, ${user.store_color}33 0px, transparent 50%), radial-gradient(at 100% 100%, ${user.store_color}33 0px, transparent 50%)`;
+        }
+        if (user.store_logo) {
+            const sidebarImg = document.querySelector('#sidebar img');
+            if(sidebarImg) sidebarImg.src = user.store_logo;
+        }
+        if (user.store_name) {
+            const sidebarTitle = document.querySelector('.sidebar-header h2');
+            if(sidebarTitle) sidebarTitle.textContent = user.store_name;
+        }
+
         // Control de accesos
         document.querySelectorAll('.admin-only').forEach(el => {
             el.style.display = user.role === 'admin' ? 'block' : 'none';
@@ -537,6 +558,298 @@ document.addEventListener('DOMContentLoaded', () => {
         };
         reader.readAsText(file);
     });
+
+    // --- Reportes (Excel) ---
+    const btnDownloadExcel = document.getElementById('btn-download-excel');
+    if (btnDownloadExcel) {
+        btnDownloadExcel.addEventListener('click', async () => {
+            btnDownloadExcel.textContent = "Generando...";
+            btnDownloadExcel.disabled = true;
+            
+            try {
+                // Obtener datos del backend Supabase para la tienda actual
+                const { sales, sale_items, products } = await db.createBackup(); // Reutilizamos el query del backup que ya trae lo de la tienda
+                
+                // Formatear datos para el Excel
+                const rows = [];
+                sales.forEach(sale => {
+                    const items = sale_items.filter(i => i.sale_id === sale.id);
+                    items.forEach(item => {
+                        const product = products.find(p => p.code === item.product_code);
+                        rows.push({
+                            'ID Venta': sale.id,
+                            'Fecha': new Date(sale.date).toLocaleString(),
+                            'Cajero': sale.cashier,
+                            'Total Venta': sale.total,
+                            'Cod Producto': item.product_code,
+                            'Nombre Producto': product ? product.name : 'Desconocido',
+                            'Cantidad': item.quantity,
+                            'Precio Unitario': item.price
+                        });
+                    });
+                });
+
+                if (rows.length === 0) {
+                    alert('No hay ventas registradas en esta tienda.');
+                } else {
+                    const worksheet = XLSX.utils.json_to_sheet(rows);
+                    const workbook = XLSX.utils.book_new();
+                    XLSX.utils.book_append_sheet(workbook, worksheet, "Ventas");
+                    
+                    const storeName = db.getCurrentUser().store_name || 'Tienda';
+                    XLSX.writeFile(workbook, `Ventas_${storeName.replace(/\s+/g, '_')}_${new Date().toISOString().split('T')[0]}.xlsx`);
+                }
+            } catch (err) {
+                console.error('Error generando Excel:', err);
+                alert('Hubo un error al generar el reporte.');
+            }
+            
+            btnDownloadExcel.textContent = "Descargar Reporte en Excel";
+            btnDownloadExcel.disabled = false;
+        });
+    }
+
+    // --- Facturas de Compras (Invoice Control) ---
+    let purchaseCart = [];
+    const purchaseFolio = document.getElementById('purchase-folio');
+    const purchaseProvider = document.getElementById('purchase-provider');
+    const purchaseSearch = document.getElementById('purchase-product-search');
+    const purchaseSearchResults = document.getElementById('purchase-search-results');
+    const purchaseQty = document.getElementById('purchase-qty');
+    const purchasePrice = document.getElementById('purchase-price');
+    const purchaseTaxRate = document.getElementById('purchase-tax-rate');
+    const purchaseIsExpense = document.getElementById('purchase-is-expense');
+    const btnAddPurchaseItem = document.getElementById('btn-add-purchase-item');
+    
+    const purchaseTableBody = document.getElementById('purchases-items');
+    const purchaseBase16El = document.getElementById('purchase-base-16');
+    const purchaseBase0El = document.getElementById('purchase-base-0');
+    const purchaseIva16El = document.getElementById('purchase-iva-16');
+    const purchaseTotalEl = document.getElementById('purchase-total');
+    const btnSavePurchase = document.getElementById('btn-save-purchase');
+
+    let currentSelectedProduct = null;
+
+    purchaseSearch.addEventListener('input', async (e) => {
+        const val = e.target.value.toLowerCase().trim();
+        purchaseSearchResults.innerHTML = '';
+        currentSelectedProduct = null;
+        
+        if (val.length < 2) {
+            purchaseSearchResults.classList.add('hidden');
+            return;
+        }
+
+        const products = await db.getProducts();
+        const matches = products.filter(p => p.name.toLowerCase().includes(val) || p.code.toLowerCase().includes(val));
+        
+        if (matches.length > 0) {
+            matches.forEach(p => {
+                const div = document.createElement('div');
+                div.style.padding = '0.5rem';
+                div.style.cursor = 'pointer';
+                div.style.borderBottom = '1px solid var(--surface-border)';
+                div.innerHTML = `<strong>${p.name}</strong> <small>(${p.code})</small>`;
+                div.addEventListener('click', () => {
+                    purchaseSearch.value = p.name;
+                    currentSelectedProduct = p;
+                    purchaseSearchResults.classList.add('hidden');
+                });
+                purchaseSearchResults.appendChild(div);
+            });
+            purchaseSearchResults.classList.remove('hidden');
+        } else {
+            purchaseSearchResults.classList.add('hidden');
+        }
+    });
+
+    // Ocultar resultados al hacer clic fuera
+    document.addEventListener('click', (e) => {
+        if (!e.target.closest('#purchase-product-search') && !e.target.closest('#purchase-search-results')) {
+            purchaseSearchResults.classList.add('hidden');
+        }
+    });
+
+    btnAddPurchaseItem.addEventListener('click', () => {
+        const nameOrCode = purchaseSearch.value.trim();
+        const qty = parseInt(purchaseQty.value) || 1;
+        const price = parseFloat(purchasePrice.value) || 0;
+        const taxRate = parseFloat(purchaseTaxRate.value) || 0;
+        const isExpense = purchaseIsExpense.value === "true";
+
+        if (!nameOrCode) return alert('Especifica un producto.');
+
+        // Si se seleccionó del catálogo, usamos su código y nombre exacto, de lo contrario usamos lo que escribió libremente
+        const product_name = currentSelectedProduct ? currentSelectedProduct.name : nameOrCode;
+        const code = currentSelectedProduct ? currentSelectedProduct.code : null;
+
+        purchaseCart.push({
+            id: Date.now(),
+            code: code,
+            product_name: product_name,
+            quantity: qty,
+            unit_price: price,
+            tax_rate: taxRate,
+            is_expense: isExpense
+        });
+
+        // Limpiar formulario rápido
+        purchaseSearch.value = '';
+        currentSelectedProduct = null;
+        purchaseQty.value = 1;
+        purchasePrice.value = 0;
+        purchaseSearch.focus();
+
+        renderPurchaseCart();
+    });
+
+    function renderPurchaseCart() {
+        purchaseTableBody.innerHTML = '';
+        let base_16 = 0;
+        let base_0 = 0;
+
+        purchaseCart.forEach(item => {
+            const rowTotal = item.quantity * item.unit_price;
+            if (item.tax_rate === 16) base_16 += rowTotal;
+            else base_0 += rowTotal;
+
+            const tr = document.createElement('tr');
+            tr.innerHTML = `
+                <td>
+                    <div style="font-weight: 600;">${item.product_name}</div>
+                    ${item.is_expense ? '<span class="badge danger" style="font-size: 0.6rem;">Gasto</span>' : '<span class="badge" style="font-size: 0.6rem; background: var(--success-color); color: white;">Almacén</span>'}
+                </td>
+                <td>${item.quantity}</td>
+                <td>$${item.unit_price.toFixed(2)}</td>
+                <td style="font-weight: 600;">$${rowTotal.toFixed(2)}</td>
+                <td>${item.tax_rate}%</td>
+                <td>
+                    <button class="btn-remove-purchase" data-id="${item.id}" style="background:transparent; border:none; color:var(--danger-color); cursor:pointer;">❌</button>
+                </td>
+            `;
+            purchaseTableBody.appendChild(tr);
+        });
+
+        const iva_16 = base_16 * 0.16;
+        const total = base_16 + base_0 + iva_16;
+
+        purchaseBase16El.textContent = `$${base_16.toFixed(2)}`;
+        purchaseBase0El.textContent = `$${base_0.toFixed(2)}`;
+        purchaseIva16El.textContent = `$${iva_16.toFixed(2)}`;
+        purchaseTotalEl.textContent = `$${total.toFixed(2)}`;
+
+        btnSavePurchase.disabled = purchaseCart.length === 0;
+
+        document.querySelectorAll('.btn-remove-purchase').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                const id = parseInt(e.currentTarget.getAttribute('data-id'));
+                purchaseCart = purchaseCart.filter(i => i.id !== id);
+                renderPurchaseCart();
+            });
+        });
+    }
+
+    btnSavePurchase.addEventListener('click', async () => {
+        const folio = purchaseFolio.value.trim();
+        const provider = purchaseProvider.value.trim();
+
+        if (!folio || !provider) return alert('Por favor, ingresa el Folio y el Proveedor de la factura.');
+        if (purchaseCart.length === 0) return alert('No hay productos en la factura.');
+
+        let base_16 = 0;
+        let base_0 = 0;
+        purchaseCart.forEach(item => {
+            const t = item.quantity * item.unit_price;
+            if (item.tax_rate === 16) base_16 += t; else base_0 += t;
+        });
+        const iva_16 = base_16 * 0.16;
+        const total = base_16 + base_0 + iva_16;
+
+        const invoiceData = {
+            folio,
+            provider,
+            base_16,
+            base_0,
+            iva_16,
+            total
+        };
+
+        btnSavePurchase.disabled = true;
+        btnSavePurchase.textContent = "Guardando...";
+
+        const success = await db.savePurchaseInvoice(invoiceData, purchaseCart);
+
+        btnSavePurchase.textContent = "Guardar Factura";
+        
+        if (success) {
+            alert('¡Factura registrada exitosamente! El inventario ha sido actualizado.');
+            // Limpiar todo
+            purchaseFolio.value = '';
+            purchaseProvider.value = '';
+            purchaseCart = [];
+            renderPurchaseCart();
+            refreshCatalog();
+        } else {
+            alert('Hubo un error al guardar la factura o el folio ya existe para este proveedor.');
+            btnSavePurchase.disabled = false;
+        }
+    });
+
+    // Reporte de Facturas en Excel
+    const btnDownloadPurchasesExcel = document.getElementById('btn-download-purchases-excel');
+    if (btnDownloadPurchasesExcel) {
+        btnDownloadPurchasesExcel.addEventListener('click', async () => {
+            btnDownloadPurchasesExcel.textContent = "Generando...";
+            btnDownloadPurchasesExcel.disabled = true;
+
+            try {
+                const invoices = await db.getPurchaseInvoices();
+                
+                if (!invoices || invoices.length === 0) {
+                    alert('No hay facturas registradas.');
+                } else {
+                    const rows = [];
+                    let sumTotalIva = 0;
+                    let sumTotalFacturas = 0;
+
+                    invoices.forEach(inv => {
+                        rows.push({
+                            'Folio': inv.folio,
+                            'Proveedor': inv.provider,
+                            'Fecha': new Date(inv.date).toLocaleString(),
+                            'Compras Tasa 16% (Base)': inv.base_16,
+                            'Compras Tasa 0% (Base)': inv.base_0,
+                            'IVA Acreditable (16%)': inv.iva_16,
+                            'Total Factura': inv.total
+                        });
+                        sumTotalIva += parseFloat(inv.iva_16 || 0);
+                        sumTotalFacturas += parseFloat(inv.total || 0);
+                    });
+
+                    // Añadir fila de totales al final
+                    rows.push({}); // fila vacía de separación
+                    rows.push({
+                        'Folio': 'TOTALES GLOBALES',
+                        'IVA Acreditable (16%)': sumTotalIva,
+                        'Total Factura': sumTotalFacturas
+                    });
+
+                    const worksheet = XLSX.utils.json_to_sheet(rows);
+                    const workbook = XLSX.utils.book_new();
+                    XLSX.utils.book_append_sheet(workbook, worksheet, "Facturas");
+                    
+                    const storeName = db.getCurrentUser().store_name || 'Tienda';
+                    XLSX.writeFile(workbook, `Reporte_Facturas_${storeName.replace(/\s+/g, '_')}_${new Date().toISOString().split('T')[0]}.xlsx`);
+                }
+            } catch (err) {
+                console.error('Error generando Excel Facturas:', err);
+                alert('Hubo un error al generar el reporte.');
+            }
+
+            btnDownloadPurchasesExcel.textContent = "Descargar Reporte de Facturas";
+            btnDownloadPurchasesExcel.disabled = false;
+        });
+    }
 
     // Inicializar auth al cargar
     checkAuth();

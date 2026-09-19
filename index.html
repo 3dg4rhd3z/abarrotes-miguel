@@ -17,9 +17,9 @@
         <div id="login-view" class="view active">
             <div class="glass-card login-card">
                 <div class="logo" style="margin-bottom: 1rem; text-align: center;">
-                    <img src="Logo_Miguel.jpg" alt="Logo Abarrotes Miguel" style="width: 100px; height: 100px; border-radius: 50%; object-fit: cover; box-shadow: 0 4px 15px rgba(0,0,0,0.1);">
+                    <img src="Logo_Global.jpg" alt="Logo Acceso Punto de Venta" style="width: 100px; height: 100px; border-radius: 50%; object-fit: cover; box-shadow: 0 4px 15px rgba(0,0,0,0.1);">
                 </div>
-                <h1>Abarrotes Miguel</h1>
+                <h1>Acceso Punto de Venta</h1>
                 <p>Nube Centralizada</p>
                 <form id="login-form">
                     <div class="input-group">
@@ -43,7 +43,7 @@
             
             <nav class="sidebar" id="sidebar">
                 <div class="sidebar-header" style="display: flex; flex-direction: column; align-items: center; gap: 0.5rem; text-align: center;">
-                    <img src="Logo_Miguel.jpg" alt="Logo" style="width: 60px; height: 60px; border-radius: 50%; object-fit: cover; border: 2px solid var(--primary-color);">
+                    <img src="Logo_Miguel.jpg" alt="Logo" style="width: 120px; height: 120px; border-radius: 50%; object-fit: cover; border: 2px solid var(--primary-color);">
                     <h2>Abarrotes Miguel</h2>
                     <span id="current-user-role" class="badge">Administrador</span>
                 </div>
@@ -52,6 +52,8 @@
                     <li><button class="nav-btn" data-target="price-checker-view">🔍 Checador</button></li>
                     <li><button class="nav-btn admin-only" data-target="catalog-view">📦 Catálogo</button></li>
                     <li><button class="nav-btn admin-only" data-target="users-view">👥 Usuarios</button></li>
+                    <li><button class="nav-btn admin-only" data-target="purchases-view">🧾 Facturas</button></li>
+                    <li><button class="nav-btn admin-only" data-target="reports-view">📊 Reportes</button></li>
                     <li><button class="nav-btn admin-only" data-target="backup-view">💾 Respaldos</button></li>
                 </ul>
                 <div class="sidebar-footer">
@@ -211,6 +213,120 @@
                     </div>
                 </div>
 
+                <!-- Reportes View -->
+                <div id="reports-view" class="sub-view hidden">
+                    <header class="view-header">
+                        <h1>Reportes de Tienda</h1>
+                    </header>
+                    <div class="backup-container glass-card" style="padding: 2rem; display: flex; flex-direction: column; gap: 2rem;">
+                        <div>
+                            <h3>Ventas de la Tienda</h3>
+                            <p style="color: var(--text-muted); margin-bottom: 1rem;">Descarga un archivo Excel con todas las ventas registradas en esta tienda.</p>
+                            <button id="btn-download-excel" class="btn btn-success">Descargar Reporte en Excel</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Compras/Facturas View -->
+                <div id="purchases-view" class="sub-view hidden">
+                    <header class="view-header">
+                        <h1>Facturas de Compras</h1>
+                        <div class="actions">
+                            <button id="btn-download-purchases-excel" class="btn btn-success">Descargar Reporte de Facturas</button>
+                        </div>
+                    </header>
+                    <div class="glass-card" style="padding: 1.5rem; margin-bottom: 2rem;">
+                        <h3>Nueva Factura</h3>
+                        <div style="display: flex; gap: 1rem; margin-top: 1rem; flex-wrap: wrap;">
+                            <div class="input-group" style="flex: 1; min-width: 200px;">
+                                <label>Folio</label>
+                                <input type="text" id="purchase-folio" placeholder="Ej. F-1234">
+                            </div>
+                            <div class="input-group" style="flex: 2; min-width: 300px;">
+                                <label>Proveedor</label>
+                                <input type="text" id="purchase-provider" placeholder="Nombre del proveedor">
+                            </div>
+                        </div>
+                        <hr style="margin: 1rem 0; border: 0; border-top: 1px solid var(--surface-border);">
+                        <h4>Agregar Artículos</h4>
+                        <div style="display: flex; gap: 1rem; margin-top: 1rem; align-items: flex-end; flex-wrap: wrap;">
+                            <div class="input-group" style="flex: 2; min-width: 200px; position: relative;">
+                                <label>Producto (Escribe nombre o código)</label>
+                                <input type="text" id="purchase-product-search" placeholder="Buscar producto libre o del catálogo..." autocomplete="off">
+                                <div id="purchase-search-results" class="glass-card hidden" style="position: absolute; top: 100%; left: 0; right: 0; max-height: 200px; overflow-y: auto; z-index: 10; padding: 0.5rem; margin-top: 0.25rem;"></div>
+                            </div>
+                            <div class="input-group" style="width: 100px;">
+                                <label>Cant.</label>
+                                <input type="number" id="purchase-qty" min="1" value="1">
+                            </div>
+                            <div class="input-group" style="width: 120px;">
+                                <label>Precio Unit.</label>
+                                <input type="number" id="purchase-price" min="0" step="0.01" value="0">
+                            </div>
+                            <div class="input-group" style="width: 100px;">
+                                <label>Tasa IVA</label>
+                                <select id="purchase-tax-rate" style="padding: 0.75rem; border-radius: 8px; border: 1px solid var(--surface-border); font-family: var(--font-family);">
+                                    <option value="16">16%</option>
+                                    <option value="0">0%</option>
+                                </select>
+                            </div>
+                            <div class="input-group" style="width: 120px;">
+                                <label title="Marcar si es gasto general que no suma inventario">¿Es Gasto?</label>
+                                <select id="purchase-is-expense" style="padding: 0.75rem; border-radius: 8px; border: 1px solid var(--surface-border); font-family: var(--font-family);">
+                                    <option value="false">No (Almacén)</option>
+                                    <option value="true">Sí (Gastos)</option>
+                                </select>
+                            </div>
+                            <div class="input-group">
+                                <button id="btn-add-purchase-item" class="btn btn-primary" style="margin-bottom: 0;">Agregar</button>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="pos-container" style="grid-template-columns: 1fr 300px; height: auto;">
+                        <div class="pos-left">
+                            <div class="table-container glass-card" style="height: 100%; min-height: 250px;">
+                                <table id="purchases-table">
+                                    <thead>
+                                        <tr>
+                                            <th>Producto</th>
+                                            <th>Cant</th>
+                                            <th>Precio U.</th>
+                                            <th>Subtotal</th>
+                                            <th>Tasa</th>
+                                            <th></th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="purchases-items">
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                        <div class="pos-right glass-card" style="height: 100%;">
+                            <h2>Totales Factura</h2>
+                            <div class="totals" style="margin-top: 1rem;">
+                                <div class="row">
+                                    <span>Subtotal (16%)</span>
+                                    <span id="purchase-base-16">$0.00</span>
+                                </div>
+                                <div class="row">
+                                    <span>Subtotal (0%)</span>
+                                    <span id="purchase-base-0">$0.00</span>
+                                </div>
+                                <div class="row" style="color: var(--danger-color); font-weight: 600;">
+                                    <span>IVA Acreditable</span>
+                                    <span id="purchase-iva-16">$0.00</span>
+                                </div>
+                                <div class="row total-row">
+                                    <span>Total Factura</span>
+                                    <span id="purchase-total" class="highlight" style="font-size: 1.8rem;">$0.00</span>
+                                </div>
+                            </div>
+                            <button id="btn-save-purchase" class="btn btn-success btn-large" style="margin-top: auto;" disabled>Guardar Factura</button>
+                        </div>
+                    </div>
+                </div>
+
             </main>
         </div>
     </div>
@@ -284,6 +400,9 @@
 
     <!-- Scripts Supabase SDK -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    
+    <!-- Script Excel -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
     
     <!-- App Scripts -->
     <script src="store.js"></script>

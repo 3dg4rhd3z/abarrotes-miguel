@@ -16,10 +16,10 @@ class Store {
     // --- Autenticación ---
     async login(username, password) {
         try {
-            // Buscamos al usuario en la tabla
+            // Buscamos al usuario en la tabla y su tienda asociada
             const { data, error } = await this.supabase
                 .from('users')
-                .select('*')
+                .select('username, role, store_id, stores(name, logo_url, theme_color)')
                 .eq('username', username)
                 .eq('password', password)
                 .single();
@@ -29,8 +29,14 @@ class Store {
                 return null;
             }
             
-            // Si el usuario es válido, no devolvemos la contraseña al estado del app
-            const user = { username: data.username, role: data.role };
+            const user = { 
+                username: data.username, 
+                role: data.role, 
+                store_id: data.store_id,
+                store_name: data.stores?.name || 'Tienda',
+                store_logo: data.stores?.logo_url || 'Logo_Miguel.jpg',
+                store_color: data.stores?.theme_color || '#4a90e2'
+            };
             this.currentUser = user;
             localStorage.setItem('abarrotes_currentUser', JSON.stringify(user));
             return user;
@@ -51,47 +57,75 @@ class Store {
 
     // --- Gestión de Usuarios (CRUD Admin) ---
     async getUsers() {
-        const { data, error } = await this.supabase.from('users').select('username, role');
+        if (!this.currentUser) return [];
+        const { data, error } = await this.supabase
+            .from('users')
+            .select('username, role')
+            .eq('store_id', this.currentUser.store_id);
         return error ? [] : data;
     }
 
     async saveUser(username, password, role) {
-        // Validar no alterar admin
         if (username === 'admin') return false; 
+        if (!this.currentUser) return false;
         
-        const { error } = await this.supabase.from('users').upsert({ username, password, role });
+        const { error } = await this.supabase.from('users').upsert({ 
+            username, 
+            password, 
+            role,
+            store_id: this.currentUser.store_id 
+        });
         return !error;
     }
 
     async deleteUser(username) {
-        // Bloqueo duro contra borrado del admin supremo
         if (username === 'admin') return false; 
+        if (!this.currentUser) return false;
         
-        const { error } = await this.supabase.from('users').delete().eq('username', username);
+        const { error } = await this.supabase.from('users')
+            .delete()
+            .eq('username', username)
+            .eq('store_id', this.currentUser.store_id);
         return !error;
     }
 
     // --- Productos ---
     async getProducts() {
-        const { data, error } = await this.supabase.from('products').select('*');
+        if (!this.currentUser) return [];
+        const { data, error } = await this.supabase
+            .from('products')
+            .select('*')
+            .eq('store_id', this.currentUser.store_id);
         if (error) console.error('Error obteniendo productos:', error);
         return data || [];
     }
 
     async getProductByCode(code) {
-        const { data, error } = await this.supabase.from('products').select('*').eq('code', code).maybeSingle();
+        if (!this.currentUser) return null;
+        const { data, error } = await this.supabase
+            .from('products')
+            .select('*')
+            .eq('code', code)
+            .eq('store_id', this.currentUser.store_id)
+            .maybeSingle();
         if (error) console.error('Error buscando producto:', error);
         return data || null;
     }
 
     async saveProduct(product) {
+        if (!this.currentUser) return false;
+        product.store_id = this.currentUser.store_id; // Asignar automáticamente a la tienda actual
         const { error } = await this.supabase.from('products').upsert(product);
         if (error) console.error('Error guardando producto:', error);
         return !error;
     }
 
     async deleteProduct(code) {
-        const { error } = await this.supabase.from('products').delete().eq('code', code);
+        if (!this.currentUser) return false;
+        const { error } = await this.supabase.from('products')
+            .delete()
+            .eq('code', code)
+            .eq('store_id', this.currentUser.store_id);
         if (error) console.error('Error eliminando producto:', error);
         return !error;
     }
@@ -99,12 +133,14 @@ class Store {
     // --- Ventas ---
     async registerSale(items, total) {
         try {
-            const cashier = this.currentUser ? this.currentUser.username : 'desconocido';
+            if (!this.currentUser) return false;
+            const cashier = this.currentUser.username;
+            const store_id = this.currentUser.store_id;
             
             // Iniciar inserción de venta
             const { data: saleData, error: saleError } = await this.supabase
                 .from('sales')
-                .insert({ total, cashier })
+                .insert({ total, cashier, store_id })
                 .select('id')
                 .single();
                 
@@ -124,12 +160,19 @@ class Store {
             const { error: itemsError } = await this.supabase.from('sale_items').insert(saleItems);
             if (itemsError) throw itemsError;
             
-            // Actualizar inventario individualmente (Supabase REST no soporta decremento atómico masivo fácilmente sin funciones RPC, así que lo hacemos iterando)
+            // Actualizar inventario individualmente
             for (const item of items) {
-                // Obtenemos el stock actual
-                const { data: prod } = await this.supabase.from('products').select('stock').eq('code', item.code).single();
+                const { data: prod } = await this.supabase
+                    .from('products')
+                    .select('stock')
+                    .eq('code', item.code)
+                    .eq('store_id', store_id)
+                    .single();
                 if (prod) {
-                    await this.supabase.from('products').update({ stock: prod.stock - item.quantity }).eq('code', item.code);
+                    await this.supabase.from('products')
+                        .update({ stock: prod.stock - item.quantity })
+                        .eq('code', item.code)
+                        .eq('store_id', store_id);
                 }
             }
             
@@ -140,14 +183,102 @@ class Store {
         }
     }
 
+    // --- Facturas de Compras (Invoice Control) ---
+    async savePurchaseInvoice(invoice, items) {
+        try {
+            if (!this.currentUser) return false;
+            const store_id = this.currentUser.store_id;
+            
+            // Insertar factura maestra
+            const { data: invData, error: invError } = await this.supabase
+                .from('purchase_invoices')
+                .insert({
+                    store_id: store_id,
+                    folio: invoice.folio,
+                    provider: invoice.provider,
+                    base_16: invoice.base_16,
+                    base_0: invoice.base_0,
+                    iva_16: invoice.iva_16,
+                    total: invoice.total
+                })
+                .select('id')
+                .single();
+                
+            if (invError) {
+                console.error('Error insertando factura:', invError);
+                return false;
+            }
+            
+            const invoiceId = invData.id;
+            
+            // Preparar e insertar items
+            const invoiceItems = items.map(item => ({
+                invoice_id: invoiceId,
+                product_name: item.product_name,
+                quantity: item.quantity,
+                unit_price: item.unit_price,
+                tax_rate: item.tax_rate,
+                is_expense: item.is_expense || false
+            }));
+            
+            const { error: itemsError } = await this.supabase.from('purchase_invoice_items').insert(invoiceItems);
+            if (itemsError) {
+                console.error('Error insertando detalle factura:', itemsError);
+                return false;
+            }
+            
+            // Actualizar inventario para los que no son gasto
+            for (const item of items) {
+                if (!item.is_expense && item.code) { // Si tiene código, es un producto del catálogo
+                    const { data: prod } = await this.supabase
+                        .from('products')
+                        .select('stock')
+                        .eq('code', item.code)
+                        .eq('store_id', store_id)
+                        .single();
+                        
+                    if (prod) {
+                        await this.supabase.from('products')
+                            .update({ stock: prod.stock + parseInt(item.quantity) })
+                            .eq('code', item.code)
+                            .eq('store_id', store_id);
+                    }
+                }
+            }
+            
+            return true;
+        } catch (error) {
+            console.error('Error guardando factura:', error);
+            return false;
+        }
+    }
+
+    async getPurchaseInvoices() {
+        if (!this.currentUser) return [];
+        const { data, error } = await this.supabase
+            .from('purchase_invoices')
+            .select('*')
+            .eq('store_id', this.currentUser.store_id)
+            .order('date', { ascending: false });
+            
+        if (error) {
+            console.error('Error obteniendo facturas:', error);
+            return [];
+        }
+        return data || [];
+    }
+
     // --- Respaldo y Restauración ---
     async createBackup() {
         try {
+            if (!this.currentUser) return null;
+            const storeId = this.currentUser.store_id;
             const [users, products, sales, saleItems] = await Promise.all([
-                this.supabase.from('users').select('*'),
-                this.supabase.from('products').select('*'),
-                this.supabase.from('sales').select('*'),
-                this.supabase.from('sale_items').select('*')
+                this.supabase.from('users').select('*').eq('store_id', storeId),
+                this.supabase.from('products').select('*').eq('store_id', storeId),
+                this.supabase.from('sales').select('*').eq('store_id', storeId),
+                // Nota: Filtrar sale_items requiere join, traemos todos los de la tienda
+                this.supabase.from('sale_items').select('*, sales!inner(store_id)').eq('sales.store_id', storeId)
             ]);
             
             const backupData = {
@@ -166,15 +297,17 @@ class Store {
 
     async restoreBackup(data) {
         try {
-            // Nota: Para restaurar, idealmente borraríamos y re-insertaríamos todo
-            // Para simplificar, haremos upsert de productos y usuarios.
-            // Para un sistema en producción con llaves foráneas se requieren funciones de DB, pero lo manejamos así:
-            
+            if (!this.currentUser) return false;
+            // Al restaurar, forzamos que todos los items pertenezcan a la tienda actual
+            const storeId = this.currentUser.store_id;
+
             if (data.users && data.users.length) {
-                await this.supabase.from('users').upsert(data.users);
+                const usersToRestore = data.users.map(u => ({ ...u, store_id: storeId }));
+                await this.supabase.from('users').upsert(usersToRestore);
             }
             if (data.products && data.products.length) {
-                await this.supabase.from('products').upsert(data.products);
+                const productsToRestore = data.products.map(p => ({ ...p, store_id: storeId }));
+                await this.supabase.from('products').upsert(productsToRestore);
             }
             
             return true;
