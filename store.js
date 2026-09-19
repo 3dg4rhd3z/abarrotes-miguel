@@ -273,19 +273,22 @@ class Store {
         try {
             if (!this.currentUser) return null;
             const storeId = this.currentUser.store_id;
-            const [users, products, sales, saleItems] = await Promise.all([
+            const [users, products, sales, saleItems, purchaseInvoices, purchaseItems] = await Promise.all([
                 this.supabase.from('users').select('*').eq('store_id', storeId),
                 this.supabase.from('products').select('*').eq('store_id', storeId),
                 this.supabase.from('sales').select('*').eq('store_id', storeId),
-                // Nota: Filtrar sale_items requiere join, traemos todos los de la tienda
-                this.supabase.from('sale_items').select('*, sales!inner(store_id)').eq('sales.store_id', storeId)
+                this.supabase.from('sale_items').select('*, sales!inner(store_id)').eq('sales.store_id', storeId),
+                this.supabase.from('purchase_invoices').select('*').eq('store_id', storeId),
+                this.supabase.from('purchase_invoice_items').select('*, purchase_invoices!inner(store_id)').eq('purchase_invoices.store_id', storeId)
             ]);
             
             const backupData = {
                 users: users.data || [],
                 products: products.data || [],
                 sales: sales.data || [],
-                sale_items: saleItems.data || []
+                sale_items: saleItems.data || [],
+                purchase_invoices: purchaseInvoices.data || [],
+                purchase_invoice_items: purchaseItems.data || []
             };
             
             return backupData;
@@ -308,6 +311,19 @@ class Store {
             if (data.products && data.products.length) {
                 const productsToRestore = data.products.map(p => ({ ...p, store_id: storeId }));
                 await this.supabase.from('products').upsert(productsToRestore);
+            }
+            if (data.purchase_invoices && data.purchase_invoices.length) {
+                const invoicesToRestore = data.purchase_invoices.map(inv => ({ ...inv, store_id: storeId }));
+                await this.supabase.from('purchase_invoices').upsert(invoicesToRestore);
+            }
+            if (data.purchase_invoice_items && data.purchase_invoice_items.length) {
+                // Al restaurar items de facturas, asumimos que los IDs de facturas coinciden con el objeto principal (upserted)
+                const itemsToRestore = data.purchase_invoice_items.map(item => {
+                    // Quitamos cualquier propiedad extraña que vino del JOIN
+                    const { purchase_invoices, ...cleanItem } = item;
+                    return cleanItem;
+                });
+                await this.supabase.from('purchase_invoice_items').upsert(itemsToRestore);
             }
             
             return true;
