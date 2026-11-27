@@ -47,12 +47,63 @@ document.addEventListener('DOMContentLoaded', () => {
         return pass;
     }
 
+    function clearStoreScreenState() {
+        // Limpiar Checador de precios
+        const chkInput = document.getElementById('checker-barcode-input');
+        const chkResult = document.getElementById('checker-result');
+        const chkNotFound = document.getElementById('checker-not-found');
+        const chkName = document.getElementById('checker-name');
+        const chkPrice = document.getElementById('checker-price');
+        const chkStock = document.getElementById('checker-stock-val');
+        if (chkInput) chkInput.value = '';
+        if (chkResult) chkResult.classList.add('hidden');
+        if (chkNotFound) chkNotFound.classList.add('hidden');
+        if (chkName) chkName.textContent = 'Producto';
+        if (chkPrice) chkPrice.textContent = '$0.00';
+        if (chkStock) chkStock.textContent = '0';
+
+        // Limpiar Punto de Venta y búsquedas
+        const posIn = document.getElementById('pos-barcode-input');
+        const amtRec = document.getElementById('amount-received');
+        const catSearch = document.getElementById('catalog-search');
+        const catItems = document.getElementById('catalog-items');
+        const usrItems = document.getElementById('users-items');
+        if (posIn) posIn.value = '';
+        if (amtRec) amtRec.value = '';
+        if (catSearch) catSearch.value = '';
+        if (catItems) catItems.innerHTML = '';
+        if (usrItems) usrItems.innerHTML = '';
+
+        // Limpiar Facturas de Compras
+        const pFolio = document.getElementById('purchase-folio');
+        const pProv = document.getElementById('purchase-provider');
+        const pSearch = document.getElementById('purchase-product-search');
+        const pResults = document.getElementById('purchase-search-results');
+        if (pFolio) pFolio.value = '';
+        if (pProv) pProv.value = '';
+        if (pSearch) pSearch.value = '';
+        if (pResults) {
+            pResults.innerHTML = '';
+            pResults.classList.add('hidden');
+        }
+    }
+
     function activateView(targetId) {
         subViews.forEach(v => {
             v.classList.add('hidden');
             v.classList.remove('active');
         });
         navBtns.forEach(b => b.classList.remove('active'));
+
+        // Limpiar el último resultado del Checador al entrar o salir de esa vista
+        if (targetId === 'price-checker-view') {
+            const chkInput = document.getElementById('checker-barcode-input');
+            const chkResult = document.getElementById('checker-result');
+            const chkNotFound = document.getElementById('checker-not-found');
+            if (chkInput) chkInput.value = '';
+            if (chkResult) chkResult.classList.add('hidden');
+            if (chkNotFound) chkNotFound.classList.add('hidden');
+        }
 
         const targetEl = document.getElementById(targetId);
         if (targetEl) {
@@ -146,6 +197,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
     logoutBtn.addEventListener('click', () => {
         db.logout();
+        clearStoreScreenState();
+        posCart = [];
+        renderPosCart();
+        purchaseCart = [];
+        renderPurchaseCart();
+
         mainLayout.classList.add('hidden');
         loginView.classList.remove('hidden');
         document.getElementById('password').value = '';
@@ -206,7 +263,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 el.style.display = canManage ? 'block' : 'none';
             });
 
-            // Limpiar carritos al cambiar de tienda
+            // Limpiar pantallas, Checador y carritos al cambiar de tienda
+            clearStoreScreenState();
             posCart = [];
             renderPosCart();
             purchaseCart = [];
@@ -223,6 +281,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Volver al panel de Super Admin desde una tienda
     function handleExitStoreView() {
+        clearStoreScreenState();
         db.exitStore();
         showMainLayout(db.getCurrentUser());
     }
