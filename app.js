@@ -313,7 +313,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     async function refreshSuperAdminStores() {
         if (!db.isSuperAdmin()) return;
-        saStoresBody.innerHTML = '<tr><td colspan="6" style="color: var(--text-muted);">Cargando tiendas...</td></tr>';
+        saStoresBody.innerHTML = '<tr><td colspan="5" style="color: var(--text-muted);">Cargando tiendas...</td></tr>';
 
         const [stores, requests] = await Promise.all([
             db.getAllStoresWithStats(),
@@ -382,7 +382,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         saStoresBody.innerHTML = '';
         if (filtered.length === 0) {
-            saStoresBody.innerHTML = '<tr><td colspan="6" style="color: var(--text-muted);">No se encontraron tiendas.</td></tr>';
+            saStoresBody.innerHTML = '<tr><td colspan="5" style="color: var(--text-muted);">No se encontraron tiendas.</td></tr>';
             return;
         }
 
@@ -404,10 +404,6 @@ document.addEventListener('DOMContentLoaded', () => {
                     <div style="font-weight: 600;">${escapeHtml(s.owner_name || 'Sin encargado')}</div>
                     <div style="font-size: 0.85rem; color: var(--text-muted);">${escapeHtml(s.email || 'Sin correo')}</div>
                     ${s.phone ? `<div style="font-size: 0.8rem; color: var(--text-muted);">📞 ${escapeHtml(s.phone)}</div>` : ''}
-                </td>
-                <td>
-                    <div style="font-size: 0.85rem;">👥 ${s.users_count} usuarios • 📦 ${s.products_count} prod.</div>
-                    <div style="font-size: 0.85rem; font-weight: 600; color: var(--success-color);">💰 ${s.sales_count} ventas ($${s.total_revenue.toFixed(2)})</div>
                 </td>
                 <td>
                     <span class="badge ${s.is_active ? 'success' : 'danger'}">
