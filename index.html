@@ -23,8 +23,8 @@
                 <p>Nube Centralizada</p>
                 <form id="login-form">
                     <div class="input-group">
-                        <label for="username">Usuario</label>
-                        <input type="text" id="username" placeholder="admin o cajero" required autocomplete="off">
+                        <label for="username">Usuario o Correo Electrónico</label>
+                        <input type="text" id="username" placeholder="Ej. admin, cajero o correo" required autocomplete="off">
                     </div>
                     <div class="input-group">
                         <label for="password">Contraseña</label>
@@ -33,6 +33,9 @@
                     <button type="submit" class="btn btn-primary">Iniciar Sesión</button>
                     <p id="login-error" class="error-text hidden">Credenciales incorrectas.</p>
                 </form>
+                <div style="margin-top: 1.25rem; text-align: center;">
+                    <button type="button" id="btn-open-forgot-password" class="link-btn">¿Olvidaste tu contraseña?</button>
+                </div>
             </div>
         </div>
 
@@ -47,7 +50,9 @@
                     <h2>Abarrotes Miguel</h2>
                     <span id="current-user-role" class="badge">Administrador</span>
                 </div>
-                <ul class="nav-links">
+
+                <!-- Navegación normal de Tienda -->
+                <ul class="nav-links" id="store-nav-links">
                     <li><button class="nav-btn active" data-target="pos-view">🛒 Punto de Venta</button></li>
                     <li><button class="nav-btn" data-target="price-checker-view">🔍 Checador</button></li>
                     <li><button class="nav-btn admin-only" data-target="catalog-view">📦 Catálogo</button></li>
@@ -56,12 +61,244 @@
                     <li><button class="nav-btn admin-only" data-target="reports-view">📊 Reportes</button></li>
                     <li><button class="nav-btn admin-only" data-target="backup-view">💾 Respaldos</button></li>
                 </ul>
-                <div class="sidebar-footer">
+
+                <!-- Navegación exclusiva de Super Administrador -->
+                <ul class="nav-links hidden" id="superadmin-nav-links">
+                    <li><button class="nav-btn active" data-target="superadmin-stores-view">🏢 Registro de Tiendas</button></li>
+                    <li>
+                        <button class="nav-btn" data-target="superadmin-resets-view" style="display:flex; justify-content:space-between; align-items:center;">
+                            <span>🔑 Contraseñas</span>
+                            <span id="pending-resets-badge" class="badge danger hidden">0</span>
+                        </button>
+                    </li>
+                    <li><button class="nav-btn" data-target="superadmin-users-view">👥 Todos los Usuarios</button></li>
+                    <li><button class="nav-btn" data-target="superadmin-email-view">✉️ Configurar Correo</button></li>
+                    <li><button class="nav-btn" data-target="superadmin-account-view">🔒 Mi Cuenta</button></li>
+                </ul>
+
+                <div class="sidebar-footer" style="display: flex; flex-direction: column; gap: 0.5rem;">
+                    <button id="btn-back-to-superadmin-sidebar" class="btn btn-primary btn-full hidden">⬅️ Panel Super Admin</button>
                     <button id="logout-btn" class="btn btn-secondary btn-full">Cerrar Sesión</button>
                 </div>
             </nav>
 
             <main class="content-area">
+                <!-- Banner cuando el Super Admin está revisando una tienda -->
+                <div id="impersonation-banner" class="impersonation-banner hidden">
+                    <div>
+                        <strong>👁️ Modo Super Administrador</strong> — Estás dentro de: <span id="impersonation-store-name"></span>
+                    </div>
+                    <button id="btn-exit-store-view" class="btn btn-secondary btn-sm" style="background: white;">⬅️ Volver al Panel de Tiendas</button>
+                </div>
+
+                <!-- ========================================================= -->
+                <!-- VISTAS DE SUPER ADMINISTRADOR                             -->
+                <!-- ========================================================= -->
+
+                <!-- Super Admin: Registro de Tiendas -->
+                <div id="superadmin-stores-view" class="sub-view hidden">
+                    <header class="view-header">
+                        <div>
+                            <h1>Panel de Tiendas</h1>
+                            <p style="color: var(--text-muted); margin-top: 0.25rem;">Administra todas las tiendas conectadas a la base de datos compartida.</p>
+                        </div>
+                        <div class="actions">
+                            <input type="text" id="sa-store-search" placeholder="Buscar tienda, dueño o correo..." autocomplete="off" style="min-width: 240px;">
+                            <button id="btn-sa-add-store" class="btn btn-primary">+ Nueva Tienda</button>
+                        </div>
+                    </header>
+
+                    <!-- Tarjetas de Resumen -->
+                    <div class="kpi-grid">
+                        <div class="glass-card kpi-card">
+                            <span class="kpi-label">Total de Tiendas</span>
+                            <span class="kpi-value" id="kpi-total-stores">0</span>
+                        </div>
+                        <div class="glass-card kpi-card">
+                            <span class="kpi-label">Tiendas Activas</span>
+                            <span class="kpi-value" style="color: var(--success-color);" id="kpi-active-stores">0</span>
+                        </div>
+                        <div class="glass-card kpi-card">
+                            <span class="kpi-label">Usuarios Registrados</span>
+                            <span class="kpi-value" id="kpi-total-users">0</span>
+                        </div>
+                        <div class="glass-card kpi-card">
+                            <span class="kpi-label">Solicitudes Pendientes</span>
+                            <span class="kpi-value" style="color: var(--danger-color);" id="kpi-pending-resets">0</span>
+                        </div>
+                    </div>
+
+                    <div class="table-container glass-card">
+                        <table id="sa-stores-table">
+                            <thead>
+                                <tr>
+                                    <th>ID</th>
+                                    <th>Tienda</th>
+                                    <th>Responsable y Contacto</th>
+                                    <th>Resumen</th>
+                                    <th>Estado</th>
+                                    <th>Acciones</th>
+                                </tr>
+                            </thead>
+                            <tbody id="sa-stores-items">
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Super Admin: Solicitudes de Recuperación de Contraseña -->
+                <div id="superadmin-resets-view" class="sub-view hidden">
+                    <header class="view-header">
+                        <div>
+                            <h1>Solicitudes de Contraseña</h1>
+                            <p style="color: var(--text-muted); margin-top: 0.25rem;">Cuando un usuario olvide su contraseña en el inicio de sesión, su solicitud aparecerá aquí.</p>
+                        </div>
+                        <div class="actions">
+                            <button id="btn-sa-refresh-resets" class="btn btn-secondary">🔄 Actualizar</button>
+                        </div>
+                    </header>
+                    <div class="table-container glass-card">
+                        <table id="sa-resets-table">
+                            <thead>
+                                <tr>
+                                    <th>Fecha</th>
+                                    <th>Tienda</th>
+                                    <th>Usuario</th>
+                                    <th>Correo Registrado</th>
+                                    <th>Nota</th>
+                                    <th>Estado</th>
+                                    <th>Acciones</th>
+                                </tr>
+                            </thead>
+                            <tbody id="sa-resets-items">
+                            </tbody>
+                        </table>
+                        <div id="sa-resets-empty" class="empty-state hidden">
+                            <p>No hay solicitudes de recuperación de contraseña por el momento.</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Super Admin: Todos los Usuarios de todas las Tiendas -->
+                <div id="superadmin-users-view" class="sub-view hidden">
+                    <header class="view-header">
+                        <div>
+                            <h1>Usuarios de Todas las Tiendas</h1>
+                            <p style="color: var(--text-muted); margin-top: 0.25rem;">Crea cuentas, registra correos electrónicos y asigna nuevas contraseñas a cualquier tienda.</p>
+                        </div>
+                        <div class="actions" style="flex-wrap: wrap;">
+                            <select id="sa-users-store-filter" class="styled-select">
+                                <option value="all">Todas las tiendas</option>
+                            </select>
+                            <input type="text" id="sa-users-search" placeholder="Buscar usuario o correo..." autocomplete="off">
+                            <button id="btn-sa-add-user" class="btn btn-primary">+ Nuevo Usuario</button>
+                        </div>
+                    </header>
+                    <div class="table-container glass-card">
+                        <table id="sa-users-table">
+                            <thead>
+                                <tr>
+                                    <th>Tienda</th>
+                                    <th>Usuario</th>
+                                    <th>Correo Electrónico</th>
+                                    <th>Rol</th>
+                                    <th>Acciones</th>
+                                </tr>
+                            </thead>
+                            <tbody id="sa-users-items">
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Super Admin: Configuración de Correo Automático (EmailJS) -->
+                <div id="superadmin-email-view" class="sub-view hidden">
+                    <header class="view-header">
+                        <div>
+                            <h1>Configuración de Correo Automático</h1>
+                            <p style="color: var(--text-muted); margin-top: 0.25rem;">Conecta tu cuenta gratuita de <strong>EmailJS</strong> para enviar las contraseñas automáticamente con un solo clic.</p>
+                        </div>
+                    </header>
+
+                    <div class="glass-card" style="padding: 2rem; max-width: 720px;">
+                        <div id="emailjs-status-banner" class="info-banner" style="margin-bottom: 1.5rem;">
+                            Cargando estado de correo...
+                        </div>
+
+                        <form id="sa-email-settings-form">
+                            <div class="input-group">
+                                <label>Nombre de tu Sistema (aparece en el correo que recibe la tienda)</label>
+                                <input type="text" id="cfg-system-name" placeholder="Ej. Abarrotes Miguel - Punto de Venta">
+                            </div>
+                            <div class="input-group">
+                                <label>EmailJS Public Key</label>
+                                <input type="text" id="cfg-emailjs-public-key" placeholder="Ej. AbCdEf1234567890" autocomplete="off">
+                            </div>
+                            <div class="input-group">
+                                <label>EmailJS Service ID</label>
+                                <input type="text" id="cfg-emailjs-service-id" placeholder="Ej. service_xxxxxxx" autocomplete="off">
+                            </div>
+                            <div class="input-group">
+                                <label>EmailJS Template ID</label>
+                                <input type="text" id="cfg-emailjs-template-id" placeholder="Ej. template_xxxxxxx" autocomplete="off">
+                            </div>
+                            <div style="display: flex; gap: 1rem; flex-wrap: wrap; margin-top: 1.5rem;">
+                                <button type="submit" class="btn btn-primary">💾 Guardar Configuración</button>
+                                <button type="button" id="btn-test-email" class="btn btn-success">📨 Enviar Correo de Prueba</button>
+                            </div>
+                        </form>
+
+                        <hr style="margin: 2rem 0; border: 0; border-top: 1px solid var(--surface-border);">
+                        <div style="font-size: 0.92rem; color: var(--text-muted); line-height: 1.6;">
+                            <h3 style="color: var(--text-main); margin-bottom: 0.5rem;">Variables para tu plantilla de EmailJS</h3>
+                            <p>En EmailJS (<code>emailjs.com</code>), tu plantilla usará estos campos exactos:</p>
+                            <ul style="margin-left: 1.25rem; margin-top: 0.5rem;">
+                                <li><strong>To Email (Destinatario):</strong> <code>{{to_email}}</code></li>
+                                <li><strong>Nombre de tienda:</strong> <code>{{store_name}}</code></li>
+                                <li><strong>Usuario:</strong> <code>{{user_name}}</code></li>
+                                <li><strong>Nueva contraseña:</strong> <code>{{new_password}}</code></li>
+                                <li><strong>Nombre del sistema:</strong> <code>{{system_name}}</code></li>
+                            </ul>
+                            <p style="margin-top: 0.75rem;"><em>Nota: Incluso antes de configurar EmailJS, el sistema siempre te permite abrir tu correo ya redactado o copiar el mensaje listo para enviarlo.</em></p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Super Admin: Mi Cuenta -->
+                <div id="superadmin-account-view" class="sub-view hidden">
+                    <header class="view-header">
+                        <div>
+                            <h1>Mi Cuenta de Super Administrador</h1>
+                            <p style="color: var(--text-muted); margin-top: 0.25rem;">Cambia tu contraseña inicial y registra tu correo personal.</p>
+                        </div>
+                    </header>
+                    <div class="glass-card" style="padding: 2rem; max-width: 520px;">
+                        <form id="sa-account-form">
+                            <div class="input-group">
+                                <label>Usuario Super Admin</label>
+                                <input type="text" id="sa-acc-username" disabled>
+                            </div>
+                            <div class="input-group">
+                                <label>Tu Correo Electrónico</label>
+                                <input type="email" id="sa-acc-email" placeholder="tu.correo@gmail.com">
+                            </div>
+                            <div class="input-group">
+                                <label>Nueva Contraseña (déjalo vacío si no deseas cambiarla)</label>
+                                <input type="password" id="sa-acc-password" placeholder="Escribe tu nueva contraseña segura">
+                            </div>
+                            <div class="input-group">
+                                <label>Confirmar Nueva Contraseña</label>
+                                <input type="password" id="sa-acc-password-confirm" placeholder="Repite la nueva contraseña">
+                            </div>
+                            <button type="submit" class="btn btn-primary">Guardar Cambios</button>
+                        </form>
+                    </div>
+                </div>
+
+                <!-- ========================================================= -->
+                <!-- VISTAS DE TIENDA (POS, CHECADOR, CATÁLOGO, ETC.)          -->
+                <!-- ========================================================= -->
+
                 <!-- Punto de Venta View -->
                 <div id="pos-view" class="sub-view active">
                     <div class="pos-container">
@@ -86,7 +323,6 @@
                                         </tr>
                                     </thead>
                                     <tbody id="pos-items">
-                                        <!-- Items -->
                                     </tbody>
                                 </table>
                                 <div id="pos-empty-state" class="empty-state">
@@ -169,7 +405,7 @@
                     </div>
                 </div>
                 
-                <!-- Usuarios View -->
+                <!-- Usuarios View (Tienda) -->
                 <div id="users-view" class="sub-view hidden">
                     <header class="view-header">
                         <h1>Gestión de Usuarios</h1>
@@ -182,6 +418,7 @@
                             <thead>
                                 <tr>
                                     <th>Usuario</th>
+                                    <th>Correo Electrónico</th>
                                     <th>Rol</th>
                                     <th>Acciones</th>
                                 </tr>
@@ -200,7 +437,7 @@
                     <div class="backup-container glass-card" style="padding: 2rem; display: flex; flex-direction: column; gap: 2rem;">
                         <div>
                             <h3>Generar Respaldo</h3>
-                            <p style="color: var(--text-muted); margin-bottom: 1rem;">Descarga una copia completa de toda la base de datos de Supabase a tu equipo.</p>
+                            <p style="color: var(--text-muted); margin-bottom: 1rem;">Descarga una copia completa de toda la base de datos de esta tienda a tu equipo.</p>
                             <button id="btn-backup-download" class="btn btn-primary">Descargar Respaldo JSON</button>
                         </div>
                         <hr style="border: 0; border-top: 1px solid var(--surface-border);">
@@ -265,14 +502,14 @@
                             </div>
                             <div class="input-group" style="width: 100px;">
                                 <label>Tasa IVA</label>
-                                <select id="purchase-tax-rate" style="padding: 0.75rem; border-radius: 8px; border: 1px solid var(--surface-border); font-family: var(--font-family);">
+                                <select id="purchase-tax-rate" class="styled-select">
                                     <option value="16">16%</option>
                                     <option value="0">0%</option>
                                 </select>
                             </div>
                             <div class="input-group" style="width: 120px;">
                                 <label title="Marcar si es gasto general que no suma inventario">¿Es Gasto?</label>
-                                <select id="purchase-is-expense" style="padding: 0.75rem; border-radius: 8px; border: 1px solid var(--surface-border); font-family: var(--font-family);">
+                                <select id="purchase-is-expense" class="styled-select">
                                     <option value="false">No (Almacén)</option>
                                     <option value="true">Sí (Gastos)</option>
                                 </select>
@@ -331,7 +568,184 @@
         </div>
     </div>
 
-    <!-- Modals -->
+    <!-- ========================================================= -->
+    <!-- MODALES                                                   -->
+    <!-- ========================================================= -->
+
+    <!-- Modal: ¿Olvidaste tu contraseña? (Login) -->
+    <div id="forgot-password-modal" class="modal hidden">
+        <div class="modal-content glass-card">
+            <h2>🔑 Recuperar Contraseña</h2>
+            <p style="color: var(--text-muted); margin-bottom: 1.25rem; font-size: 0.95rem;">
+                Escribe tu usuario o correo electrónico. Le enviaremos un aviso al Administrador del Sistema para que te asigne una nueva contraseña por correo.
+            </p>
+            <form id="forgot-password-form">
+                <div class="input-group">
+                    <label>Tu Usuario o Correo Electrónico</label>
+                    <input type="text" id="forgot-identifier" placeholder="Ej. admin2 o tienda@correo.com" required autocomplete="off">
+                </div>
+                <div class="input-group">
+                    <label>Mensaje opcional (Ej. nombre de tu tienda o teléfono)</label>
+                    <input type="text" id="forgot-notes" placeholder="Opcional" autocomplete="off">
+                </div>
+                <p id="forgot-feedback" class="hidden" style="font-size: 0.9rem; margin-bottom: 1rem;"></p>
+                <div class="modal-actions">
+                    <button type="button" class="btn btn-secondary" onclick="document.getElementById('forgot-password-modal').classList.add('hidden')">Cerrar</button>
+                    <button type="submit" id="btn-submit-forgot" class="btn btn-primary">Solicitar Nueva Contraseña</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal: Crear / Editar Tienda (Super Admin) -->
+    <div id="sa-store-modal" class="modal hidden">
+        <div class="modal-content glass-card modal-scrollable">
+            <h2 id="sa-store-modal-title">Nueva Tienda</h2>
+            <form id="sa-store-form">
+                <input type="hidden" id="sa-store-id">
+                <div class="input-group">
+                    <label>Nombre de la Tienda *</label>
+                    <input type="text" id="sa-store-name" placeholder="Ej. Abarrotes La Esquina" required autocomplete="off">
+                </div>
+                <div class="form-row-2">
+                    <div class="input-group">
+                        <label>Dueño / Responsable</label>
+                        <input type="text" id="sa-store-owner" placeholder="Nombre del encargado" autocomplete="off">
+                    </div>
+                    <div class="input-group">
+                        <label>Teléfono</label>
+                        <input type="text" id="sa-store-phone" placeholder="Ej. 55 1234 5678" autocomplete="off">
+                    </div>
+                </div>
+                <div class="input-group">
+                    <label>Correo Electrónico de Contacto *</label>
+                    <input type="email" id="sa-store-email" placeholder="correo@tienda.com" required autocomplete="off">
+                </div>
+                <div class="input-group">
+                    <label>Dirección / Notas</label>
+                    <input type="text" id="sa-store-address" placeholder="Dirección o referencia" autocomplete="off">
+                </div>
+                <div class="form-row-2">
+                    <div class="input-group">
+                        <label>Color del Tema</label>
+                        <input type="color" id="sa-store-color" value="#1a73e8" style="height: 46px; padding: 4px;">
+                    </div>
+                    <div class="input-group">
+                        <label>Logo (archivo o URL)</label>
+                        <input type="text" id="sa-store-logo" value="Logo_Miguel.jpg" placeholder="Logo_Miguel.jpg" autocomplete="off">
+                    </div>
+                </div>
+
+                <!-- Sección de Usuario Administrador Inicial (solo al crear tienda) -->
+                <div id="sa-initial-admin-section" class="sub-box">
+                    <h4 style="margin-bottom: 0.75rem;">👤 Usuario Administrador Inicial de esta Tienda</h4>
+                    <div class="form-row-2">
+                        <div class="input-group">
+                            <label>Usuario de Acceso *</label>
+                            <input type="text" id="sa-init-username" placeholder="Ej. admin_esquina" autocomplete="off">
+                        </div>
+                        <div class="input-group">
+                            <label>Contraseña Inicial *</label>
+                            <div style="display:flex; gap: 0.4rem;">
+                                <input type="text" id="sa-init-password" placeholder="Ej. Tienda2026" autocomplete="off">
+                                <button type="button" id="btn-gen-init-pass" class="btn btn-secondary btn-sm" title="Generar contraseña">🎲</button>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="input-group" style="margin-bottom: 0;">
+                        <label>Correo del Usuario (para recuperar contraseña)</label>
+                        <input type="email" id="sa-init-email" placeholder="Si se deja vacío usa el correo de la tienda" autocomplete="off">
+                    </div>
+                </div>
+
+                <div class="modal-actions">
+                    <button type="button" class="btn btn-secondary" onclick="document.getElementById('sa-store-modal').classList.add('hidden')">Cancelar</button>
+                    <button type="submit" id="btn-sa-save-store" class="btn btn-primary">Guardar Tienda</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal: Crear / Editar Usuario de cualquier tienda (Super Admin) -->
+    <div id="sa-user-modal" class="modal hidden">
+        <div class="modal-content glass-card">
+            <h2 id="sa-user-modal-title">Nuevo Usuario</h2>
+            <form id="sa-user-form">
+                <input type="hidden" id="sa-user-is-edit" value="false">
+                <div class="input-group">
+                    <label>Tienda *</label>
+                    <select id="sa-user-store" class="styled-select" required></select>
+                </div>
+                <div class="input-group">
+                    <label>Nombre de Usuario *</label>
+                    <input type="text" id="sa-user-username" placeholder="Ej. admin_tienda3" required autocomplete="off">
+                </div>
+                <div class="input-group">
+                    <label>Correo Electrónico (para enviar contraseñas)</label>
+                    <input type="email" id="sa-user-email" placeholder="usuario@correo.com" autocomplete="off">
+                </div>
+                <div class="input-group">
+                    <label id="sa-user-password-label">Contraseña *</label>
+                    <div style="display:flex; gap: 0.5rem;">
+                        <input type="text" id="sa-user-password" placeholder="Contraseña de acceso" autocomplete="off">
+                        <button type="button" id="btn-gen-sa-user-pass" class="btn btn-secondary btn-sm" title="Generar contraseña">🎲</button>
+                    </div>
+                </div>
+                <div class="input-group">
+                    <label>Rol</label>
+                    <select id="sa-user-role" class="styled-select" required>
+                        <option value="admin">Administrador de Tienda</option>
+                        <option value="cajero">Cajero</option>
+                    </select>
+                </div>
+                <div class="modal-actions">
+                    <button type="button" class="btn btn-secondary" onclick="document.getElementById('sa-user-modal').classList.add('hidden')">Cancelar</button>
+                    <button type="submit" class="btn btn-primary">Guardar Usuario</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal: Asignar Nueva Contraseña y Enviar por Correo (Super Admin) -->
+    <div id="sa-reset-password-modal" class="modal hidden">
+        <div class="modal-content glass-card">
+            <h2>🔑 Asignar Nueva Contraseña</h2>
+            <p style="color: var(--text-muted); margin-bottom: 1rem;">
+                Tienda: <strong id="reset-modal-store-name"></strong> | Usuario: <strong id="reset-modal-username"></strong>
+            </p>
+            <form id="sa-reset-password-form">
+                <input type="hidden" id="reset-modal-store-id">
+                <input type="hidden" id="reset-modal-user-val">
+                <input type="hidden" id="reset-modal-request-id">
+
+                <div class="input-group">
+                    <label>Correo Electrónico del Usuario *</label>
+                    <input type="email" id="reset-modal-email" placeholder="correo@usuario.com" required autocomplete="off">
+                </div>
+                <div class="input-group">
+                    <label>Nueva Contraseña *</label>
+                    <div style="display:flex; gap: 0.5rem;">
+                        <input type="text" id="reset-modal-new-password" required autocomplete="off">
+                        <button type="button" id="btn-gen-reset-pass" class="btn btn-secondary btn-sm" title="Generar nueva contraseña">🎲 Generar</button>
+                    </div>
+                </div>
+
+                <div id="reset-result-box" class="sub-box hidden" style="margin-top: 1rem;">
+                    <p id="reset-result-msg" style="margin-bottom: 0.75rem; font-weight: 600;"></p>
+                    <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+                        <a id="btn-open-mailto" href="#" class="btn btn-primary btn-sm" style="text-decoration: none;">📧 Abrir en mi Correo</a>
+                        <button type="button" id="btn-copy-reset-msg" class="btn btn-secondary btn-sm">📋 Copiar Mensaje</button>
+                    </div>
+                </div>
+
+                <div class="modal-actions">
+                    <button type="button" class="btn btn-secondary" onclick="document.getElementById('sa-reset-password-modal').classList.add('hidden')">Cerrar</button>
+                    <button type="submit" id="btn-confirm-reset-pass" class="btn btn-success">💾 Guardar y Enviar por Correo</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
     <!-- Modal Producto -->
     <div id="product-modal" class="modal hidden">
         <div class="modal-content glass-card">
@@ -370,7 +784,7 @@
         </div>
     </div>
 
-    <!-- Modal Usuario -->
+    <!-- Modal Usuario (Tienda) -->
     <div id="user-modal" class="modal hidden">
         <div class="modal-content glass-card">
             <h2>Usuario</h2>
@@ -380,12 +794,16 @@
                     <input type="text" id="user-username" required autocomplete="off">
                 </div>
                 <div class="input-group">
+                    <label>Correo Electrónico (para recuperar contraseña)</label>
+                    <input type="email" id="user-email" placeholder="ejemplo@correo.com" autocomplete="off">
+                </div>
+                <div class="input-group">
                     <label>Contraseña</label>
                     <input type="text" id="user-password" required autocomplete="off">
                 </div>
                 <div class="input-group">
                     <label>Rol</label>
-                    <select id="user-role" style="padding: 0.75rem; border-radius: 8px; border: 1px solid var(--surface-border); font-family: var(--font-family);" required>
+                    <select id="user-role" class="styled-select" required>
                         <option value="cajero">Cajero</option>
                         <option value="admin">Administrador</option>
                     </select>
@@ -400,6 +818,9 @@
 
     <!-- Scripts Supabase SDK -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+    <!-- EmailJS SDK (envío automático de contraseñas por correo) -->
+    <script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"></script>
     
     <!-- Script Excel -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
