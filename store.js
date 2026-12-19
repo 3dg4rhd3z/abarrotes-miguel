@@ -42,21 +42,38 @@ class Store {
     async login(identifier, password) {
         try {
             const cleanId = identifier.trim();
-            // 1. Buscar primero por nombre de usuario
+            const cleanPass = password.trim();
+            const selectFields = 'username, role, store_id, email, stores(id, name, logo_url, theme_color, is_active)';
+
+            // 1. Buscar primero por nombre de usuario exacto
             let { data, error } = await this.supabase
                 .from('users')
-                .select('username, role, store_id, email, stores(id, name, logo_url, theme_color, is_active)')
+                .select(selectFields)
                 .eq('username', cleanId)
-                .eq('password', password)
+                .eq('password', cleanPass)
                 .limit(1);
 
-            // 2. Si no encontró y parece un correo electrónico, buscar por correo
-            if ((!data || data.length === 0) && cleanId.includes('@')) {
+            // 2. Si no encontró, buscar sin distinguir mayúsculas/minúsculas (ej. Jefa vs jefa)
+            if (!error && (!data || data.length === 0)) {
+                const ciRes = await this.supabase
+                    .from('users')
+                    .select(selectFields)
+                    .ilike('username', cleanId)
+                    .eq('password', cleanPass)
+                    .limit(5);
+                if (!ciRes.error && ciRes.data) {
+                    data = ciRes.data.filter(u => (u.username || '').toLowerCase() === cleanId.toLowerCase());
+                }
+                error = ciRes.error;
+            }
+
+            // 3. Si no encontró y parece un correo electrónico, buscar por correo
+            if (!error && (!data || data.length === 0) && cleanId.includes('@')) {
                 const emailRes = await this.supabase
                     .from('users')
-                    .select('username, role, store_id, email, stores(id, name, logo_url, theme_color, is_active)')
+                    .select(selectFields)
                     .ilike('email', cleanId)
-                    .eq('password', password)
+                    .eq('password', cleanPass)
                     .limit(1);
                 data = emailRes.data;
                 error = emailRes.error;
@@ -427,17 +444,25 @@ class Store {
 
     async resetUserPassword(storeId, username, newPassword, newEmail = null) {
         if (!this.isSuperAdmin()) return { ok: false, error: 'Sin permisos.' };
-        const updates = { password: newPassword };
+        const updates = { password: newPassword.trim() };
         if (newEmail !== null && newEmail !== undefined) {
             updates.email = newEmail.trim() || null;
         }
-        const { error } = await this.supabase
+        const { data, error } = await this.supabase
             .from('users')
             .update(updates)
             .eq('username', username)
             .eq('store_id', storeId)
-            .neq('role', 'superadmin');
-        return { ok: !error, error: error?.message };
+            .neq('role', 'superadmin')
+            .select('username');
+        if (error) return { ok: false, error: error.message };
+        if (!data || data.length === 0) {
+            return {
+                ok: false,
+                error: 'Supabase no actualizó ningún registro. Verifica que el usuario exista y que la tabla "users" no tenga bloqueado el permiso de edición (RLS).'
+            };
+        }
+        return { ok: true };
     }
 
     async updateSuperAdminAccount({ newPassword, newEmail }) {
